@@ -1,0 +1,65 @@
+##############################################
+# 会议 ASR 服务
+#
+# CPU 模式:  docker compose up asr-cpu
+# GPU 模式:  docker compose up asr-gpu
+#
+# 如果需要代理构建（网络不好时）:
+#   HTTP_PROXY=http://127.0.0.1:7890 docker compose build asr-cpu
+##############################################
+
+services:
+  asr-cpu:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.cpu
+      args:
+        - http_proxy=${HTTP_PROXY:-}
+        - https_proxy=${HTTPS_PROXY:-}
+    ports:
+      - "${ASR_PORT:-8000}:8000"
+    environment:
+      - ASR_DEVICE=cpu
+    restart: unless-stopped
+
+  asr-gpu:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.gpu
+      args:
+        - http_proxy=${HTTP_PROXY:-}
+        - https_proxy=${HTTPS_PROXY:-}
+    ports:
+      - "${ASR_PORT:-8000}:8000"
+    environment:
+      - ASR_DEVICE=cuda:0
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  asr-npu:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.npu
+      args:
+        - http_proxy=${HTTP_PROXY:-}
+        - https_proxy=${HTTPS_PROXY:-}
+    ports:
+      - "${ASR_PORT:-8000}:8000"
+    environment:
+      - ASR_DEVICE=npu:0
+    devices:
+      - /dev/davinci0
+      - /dev/davinci_manager
+      - /dev/devmm_svm
+      - /dev/hisi_hdc
+    volumes:
+      - /usr/local/dcmi:/usr/local/dcmi
+      - /usr/local/bin/npu-smi:/usr/local/bin/npu-smi
+      - /usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64
+    restart: unless-stopped

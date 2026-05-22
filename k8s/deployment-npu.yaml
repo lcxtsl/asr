@@ -1,0 +1,123 @@
+# ============================================================
+# 会议 ASR 服务 - K8s 部署（华为昇腾 NPU 完整镜像版）
+#
+# 镜像内已包含：CANN + torch_npu + FunASR + 模型，不依赖宿主机 CANN
+# 宿主机只需要：昇腾驱动（/dev/davinci* 设备）
+#
+# 使用：kubectl apply -f k8s/deployment-npu.yaml
+# ============================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meeting-asr
+  namespace: test
+  labels:
+    app: meeting-asr
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: meeting-asr
+  template:
+    metadata:
+      labels:
+        app: meeting-asr
+    spec:
+      # 调度到 NPU 节点
+      nodeSelector:
+        kubernetes.io/hostname: worker01-910b
+      containers:
+      - name: meeting-asr
+        image: 172.20.242.100:30500/dream_acr/meeting-asr:npu
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8000
+          name: http
+        env:
+        - name: ASR_DEVICE
+          value: "npu:0"
+        # 镜像里已经自带 CANN，不需要额外的环境变量
+        # 如果遇到问题可以取消下面的注释：
+        # - name: ASCEND_HOME_PATH
+        #   value: /usr/local/Ascend/ascend-toolkit/latest
+        # - name: LD_LIBRARY_PATH
+        #   value: /usr/local/Ascend/ascend-toolkit/latest/lib64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common
+        resources:
+          limits:
+            # 昇腾 NPU 资源（需要安装 Ascend Device Plugin）
+            # 如果没装 device plugin，注释掉这段，用下面的 volumeDevices 方式
+            huawei.com/Ascend910: "1"
+          requests:
+            memory: "8Gi"
+            cpu: "2"
+        # 健康检查
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 60    # 模型加载需要时间
+          periodSeconds: 10
+          timeoutSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 120
+          periodSeconds: 30
+          timeoutSeconds: 5
+
+      # ============================================================
+      # 方式二：如果没有 Ascend Device Plugin，手动挂载设备
+      # 取消下面的注释，同时注释掉上面 resources.limits 里的 huawei.com/Ascend910
+      # ============================================================
+      # volumes:
+      # - name: npu-driver
+      #   hostPath:
+      #     path: /usr/local/Ascend/driver
+      #     type: Directory
+      # - name: davinci0
+      #   hostPath:
+      #     path: /dev/davinci0
+      #     type: CharDevice
+      # - name: davinci-manager
+      #   hostPath:
+      #     path: /dev/davinci_manager
+      #     type: CharDevice
+      # - name: devmm-svm
+      #   hostPath:
+      #     path: /dev/devmm_svm
+      #     type: CharDevice
+      # - name: hisi-hdc
+      #   hostPath:
+      #     path: /dev/hisi_hdc
+      #     type: CharDevice
+      #
+      # 对应的 volumeMounts 加到 containers 里：
+      # volumeMounts:
+      # - name: npu-driver
+      #   mountPath: /usr/local/Ascend/driver
+      #   readOnly: true
+      # - name: davinci0
+      #   mountPath: /dev/davinci0
+      # - name: davinci-manager
+      #   mountPath: /dev/davinci_manager
+      # - name: devmm-svm
+      #   mountPath: /dev/devmm_svm
+      # - name: hisi-hdc
+      #   mountPath: /dev/hisi_hdc
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: meeting-asr
+  namespace: test
+spec:
+  selector:
+    app: meeting-asr
+  ports:
+  - port: 8000
+    targetPort: 8000
+    name: http
+  type: ClusterIP

@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+venv/
+.env
+*.log
+.DS_Store
+# 模型和 wheel 包太大，通过 Docker 镜像或网盘分发
+models/
+wheels/
+# Docker 导出的镜像文件
+*.tar.gz

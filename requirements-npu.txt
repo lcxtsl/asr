@@ -1,0 +1,8 @@
+funasr>=1.3.2
+modelscope
+soundfile>=0.12.0
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+python-multipart>=0.0.6
+# 注意：torch / torchaudio / torch_npu 由基础镜像提供，不要在这里安装
+# 如果 pip 尝试升级 torch，会导致 torch_npu 版本不匹配
